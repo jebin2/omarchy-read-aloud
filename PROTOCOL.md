@@ -12,6 +12,7 @@
 | `speak` | `text?` | With `text`: replace the text and read it. Without: read the current text, or resume |
 | `toggle` | | Pause if reading, otherwise play/resume |
 | `pause`, `resume`, `stop` | | Stop keeps the text; the next play starts from the top |
+| `back`, `next` | | During a read (or paused): skip to the previous / next sentence. `back` restarts the current sentence if it started 2 s or more ago. `next` on the last sentence stops |
 | `clear` | | Stop and forget the text |
 | `set` | `voice?`, `speed?` (0.5–2) | During a read, re-synthesizes from the next sentence not yet playing |
 

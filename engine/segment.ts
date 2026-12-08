@@ -101,3 +101,31 @@ export function segment(text: string, ramp = DEFAULT_RAMP, maxWords = 28, minWor
     }));
   return { words, segments };
 }
+
+// --- skipping by sentence ------------------------------------------------------
+// Chunks don't line up with sentences (short sentences are merged, the opening
+// is split along the ramp), so back/next work on words instead.
+
+/** True if word `w` starts a sentence: the first word, or one after sentence punctuation or a line break. */
+export function startsSentence(text: string, words: { start: number; end: number }[], w: number) {
+  if (w <= 0) return true;
+  const p = words[w - 1];
+  return SENTENCE_END.test(text.slice(p.start, p.end)) || text.slice(p.end, words[w].start).includes("\n");
+}
+
+/**
+ * Segments for reading `text` from word `w` on: the words before it in plain
+ * chunks (not played; they keep progress meaningful), then the rest cut afresh
+ * with the ramp so the first word after a skip comes quickly. Offsets and word
+ * indices are into the whole text. `head` is the index of the first segment to play.
+ */
+export function segmentFrom(text: string, w: number, ramp = DEFAULT_RAMP, maxWords = 28, minWords = 8) {
+  const words = wordsOf(text);
+  if (w <= 0 || w >= words.length) return { head: 0, ...segment(text, ramp, maxWords, minWords) };
+  const cut = words[w].start;
+  const shift = (list: Segment[], base: number, wBase: number) =>
+    list.map((g) => ({ ...g, start: g.start + base, end: g.end + base, w0: g.w0 + wBase }));
+  const before = shift(segment(text.slice(0, cut), [], maxWords, minWords).segments, 0, 0);
+  const after = shift(segment(text.slice(cut), ramp, maxWords, minWords).segments, cut, w);
+  return { words, head: before.length, segments: before.concat(after) };
+}

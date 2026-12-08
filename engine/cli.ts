@@ -3,7 +3,7 @@
 //   read-aloud selection        read the text highlighted in the window under
 //                               the pointer; if it is already playing, stop
 //   echo text | read-aloud speak
-//   read-aloud toggle | pause | resume | stop | clear | status
+//   read-aloud toggle | pause | resume | back | next | stop | clear | status
 //   read-aloud set voice af_heart | set speed 1.1
 //
 // Text is taken from stdin or the selection only, never from arguments:
@@ -15,7 +15,7 @@ const SOCK = join(process.env.XDG_RUNTIME_DIR ?? "/run/user/" + process.getuid!(
 const SERVICE = "omarchy-read-aloud.service";
 
 function usage(code = 2): never {
-  console.error("usage: read-aloud selection | speak (text on stdin) | toggle | pause | resume | stop | clear | status | set voice NAME | set speed N");
+  console.error("usage: read-aloud selection | speak (text on stdin) | toggle | pause | resume | back | next | stop | clear | status | set voice NAME | set speed N");
   process.exit(code);
 }
 
@@ -101,7 +101,7 @@ switch (cmd) {
     console.log(JSON.stringify(await request({ cmd: "speak", text: t })));
     break;
   }
-  case "toggle": case "pause": case "resume": case "stop": case "clear": case "status":
+  case "toggle": case "pause": case "resume": case "stop": case "clear": case "status": case "next": case "back":
     console.log(JSON.stringify(await request({ cmd })));
     break;
   case "set": {

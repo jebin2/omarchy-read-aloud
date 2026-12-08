@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { alignWords, RATE, trimAndConvert } from "./align.ts";
 import { Engine } from "./engine-client.ts";
 import { Player } from "./player.ts";
-import { DEFAULT_RAMP, segment, type Segment } from "./segment.ts";
+import { DEFAULT_RAMP, segment, segmentFrom, startsSentence, type Segment } from "./segment.ts";
 import { send, serve, type Client } from "./server.ts";
 
 const env = (k: string, d: number) => Number(process.env[k] ?? d);
@@ -231,6 +231,7 @@ function updateWord() {
     while (k + 1 < c.wordAt.length && c.wordAt[k + 1] <= rel) k++;
     w = c.w0 + k;
   }
+  if (w >= 0) seekWord = -1;
   if (w !== lastWord) {
     lastWord = w;
     server.broadcast(wordMsg());
@@ -240,6 +241,7 @@ function updateWord() {
 function resetPlayback() {
   gen++;
   lastWord = -1;
+  seekWord = -1;
   server.broadcast(wordMsg());
   for (const c of chunks) { c.pcm = null; c.at = -1; c.len = 0; c.wordAt = null; }
   synthNext = 0;
@@ -323,6 +325,57 @@ function resume() {
   startPlayer();
   setPhase(synthEnd > playPos ? "playing" : "loading");
   void pumpSynth();
+}
+
+// Back / next: skip by sentence. "back" restarts the sentence being heard, or
+// goes to the previous one if that sentence started under SKIP_RESTART_SEC ago
+// (like a music player's previous button). A skip drops the audio and cuts the
+// text again from the new sentence. Paused stays paused.
+const SKIP_RESTART_SEC = 2;
+let seekWord = -1; // the word a skip went to, until a word is heard
+
+function heardWord() {
+  if (lastWord >= 0) return lastWord;
+  if (seekWord >= 0) return seekWord;
+  const c = chunkAt(Math.max(0, playPos - WORD_LAG));
+  return c >= 0 && chunks[c].at >= 0 ? chunks[c].w0 : chunks[Math.min(synthNext, chunks.length - 1)].w0;
+}
+
+function seekTo(w: number) {
+  const wasPaused = phase === "paused";
+  player.kill();
+  resetPlayback();
+  const s = segmentFrom(text, w, RAMP);
+  chunks = s.segments.map((seg) => ({ ...seg, pcm: null, at: -1, len: 0, wordAt: null }));
+  synthNext = s.head;
+  lastHighlight = s.head;
+  seekWord = w;
+  log("skip", { word: w });
+  lastActivity = Date.now();
+  if (!wasPaused) { setPhase("loading"); startPlayer(); }
+  broadcastState();
+  void pumpSynth();
+}
+
+function skip(dir: 1 | -1) {
+  if (!reading() || !words.length) return;
+  const cur = heardWord();
+  let s = cur;
+  while (s > 0 && !startsSentence(text, words, s)) s--;
+  if (dir < 0) {
+    // How long ago sentence s started; 0 if it hasn't been heard yet.
+    let into = 0;
+    if (lastWord >= 0) {
+      const c = chunks.find((k) => k.w0 <= s && s < k.w0 + k.wn && k.at >= 0 && k.wordAt);
+      into = (playPos - (c ? c.at + (c.wordAt![s - c.w0] ?? 0) : 0)) / RATE;
+    }
+    if (into < SKIP_RESTART_SEC && s > 0) { s--; while (s > 0 && !startsSentence(text, words, s)) s--; }
+    return seekTo(s);
+  }
+  let n = cur + 1;
+  while (n < words.length && !startsSentence(text, words, n)) n++;
+  if (n >= words.length) return stop(); // past the last sentence: done
+  seekTo(n);
 }
 
 function stop() {
@@ -415,6 +468,8 @@ function handle(s: Client, line: string) {
     case "pause": pause(); break;
     case "resume": resume(); break;
     case "stop": stop(); break;
+    case "next": skip(1); break;
+    case "back": skip(-1); break;
     case "clear": clear(); break;
     case "set": setOptions(req); break;
     default: return send(s, { type: "error", error: "unknown command" });

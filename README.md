@@ -197,6 +197,7 @@ Needs PipeWire (`pw-play`), `wl-clipboard` and Python 3, all part of Omarchy.
 read-aloud selection                 # what Super+Alt+R runs
 wl-paste | read-aloud speak       # text only on stdin, never as arguments
 read-aloud toggle | pause | resume | stop | clear | status
+read-aloud back | next                # previous / next sentence during a read
 read-aloud set voice bf_emma
 read-aloud set speed 1.2             # applies from the next sentence
 ```
@@ -208,6 +209,13 @@ Settings (environment of the service): `READ_ALOUD_VOICE`, `READ_ALOUD_SPEED`,
 
 Changing the voice or speed during a read re-synthesizes everything not yet
 sent to the player, so it is heard from the next sentence.
+
+`back` and `next` skip by sentence, like a music player: `back` restarts the
+sentence being read, or goes to the previous one if it only just started.
+To use the keyboard's media keys for them while something is being read, bind
+`XF86AudioPrev` / `XF86AudioPlay` / `XF86AudioNext` to a small script that runs
+`read-aloud back|toggle|next` when `read-aloud status` shows `playing`,
+`loading` or `paused`, and your usual media command otherwise.
 
 ## Tests
 

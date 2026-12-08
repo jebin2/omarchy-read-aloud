@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chunkWords, headLength, segment, wordsOf } from "../segment.ts";
+import { chunkWords, DEFAULT_RAMP, headLength, segment, segmentFrom, startsSentence, wordsOf } from "../segment.ts";
 
 const DRAGONBALL = "Dragon Ball is a massive global media franchise created by legendary manga artist " +
   "Akira Toriyama in 1984. Initiated as a manga, it follows the adventures of Son Goku from his childhood " +
@@ -77,3 +77,44 @@ describe("opening ramp", () => {
     expect(segment("   \n ").segments).toEqual([]);
   });
 });
+
+describe("startsSentence", () => {
+  const starts = (t: string) => {
+    const w = wordsOf(t);
+    return w.filter((_, i) => startsSentence(t, w, i)).map((x) => x.text);
+  };
+  test("first word, after sentence punctuation, after a line break", () => {
+    expect(starts("One two. Three four! Five? Six \u201cseven.\u201d Eight\nNine ten")).toEqual(
+      ["One", "Three", "Five?", "Six", "Eight", "Nine"]);
+  });
+  test("not after commas or mid-sentence", () => {
+    expect(starts("One, two; three: four five")).toEqual(["One,"]);
+  });
+});
+
+describe("segmentFrom", () => {
+  test("restarts at the word, ramped, with offsets into the whole text", () => {
+    const at = wordsOf(DRAGONBALL).findIndex((x) => x.text === "Initiated");
+    const { words, head, segments } = segmentFrom(DRAGONBALL, at);
+    const g = segments[head];
+    expect(g.w0).toBe(at);
+    expect(g.start).toBe(words[at].start);
+    expect(DRAGONBALL.slice(g.start, g.end).split(/\s+/)).toEqual(g.speak.split(" "));
+    expect(g.wn).toBeLessThanOrEqual(DEFAULT_RAMP[0] + 1);
+  });
+  test("covers every word exactly once, in order", () => {
+    for (const w of [0, 1, 15, 40]) {
+      const { words, segments } = segmentFrom(DRAGONBALL, w);
+      let next = 0;
+      for (const g of segments) { expect(g.w0).toBe(next); next += g.wn; }
+      expect(next).toBe(words.length);
+      for (const g of segments) expect(g.speak).toBe(words.slice(g.w0, g.w0 + g.wn).map((x) => x.text).join(" "));
+    }
+  });
+  test("word 0 is the same as segment()", () => {
+    const a = segmentFrom(DRAGONBALL, 0);
+    expect(a.head).toBe(0);
+    expect(a.segments).toEqual(segment(DRAGONBALL).segments);
+  });
+});
+
